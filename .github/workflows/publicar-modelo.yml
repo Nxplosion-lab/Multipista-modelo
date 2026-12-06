@@ -1,0 +1,31 @@
+name: Publicar el modelo
+
+# Junta los trozos (GitHub no deja ficheros de más de 100 MB en el repo), comprueba la huella
+# y deja htdemucs.onnx en la página de versión «modelo-1», que es de donde lo descarga la app.
+on:
+  push:
+    paths: ['trozos/**', '.github/workflows/publicar-modelo.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Juntar y comprobar
+        run: |
+          cat trozos/htdemucs.onnx.parte* > htdemucs.onnx
+          echo "8e5d8f8c949526582fe4365f28161c16f5aa71b7ba2108d7cba36dd3f9f11c4a  htdemucs.onnx" | sha256sum -c -
+      - name: Subir a Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view modelo-1 >/dev/null 2>&1; then
+            gh release create modelo-1 --title "Modelo de separación 1" --target "$GITHUB_SHA" \
+              --notes "Demucs htdemucs (Meta, licencia MIT) exportado a ONNX para Multipista. SHA-256: 8e5d8f8c949526582fe4365f28161c16f5aa71b7ba2108d7cba36dd3f9f11c4a"
+          fi
+          gh release upload modelo-1 htdemucs.onnx --clobber
