@@ -1,0 +1,51 @@
+name: Exportar SCNet
+
+# modelo-4: SCNet pequeño (45 MB) en trozos de 5,5 s, el motor de NXtract desde la 0.3.1.
+# Separa casi igual que Demucs troceado (SDR 8,2 en MUSDB) y pesa 4 veces menos (medido 07-12-2026).
+# Los pesos se bajan aquí porque desde la sesión de trabajo no se puede.
+on:
+  push:
+    paths: ['tools/exportar_scnet.py', '.github/workflows/exportar-scnet.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  ETIQUETA: modelo-4
+  NOMBRE: scnet-4.onnx
+
+jobs:
+  exportar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar
+        run: |
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install onnx onnxscript onnxruntime==1.32.0 gdown einops
+      - name: Bajar SCNet (código y pesos, licencia MIT)
+        run: |
+          git clone --depth 1 https://github.com/starrytong/SCNet.git scnet-codigo
+          gdown 1CdEIIqsoRfHn1SJ7rccPfyYioW3BlXcW -O scnet.th
+          echo "f8aff3bc8dd816aad392800d9d69519add719a2fbd22550af6f8cb2138d25ff5  scnet.th" | sha256sum -c -
+      - name: Exportar y comprobar
+        run: |
+          set -o pipefail
+          python tools/exportar_scnet.py scnet-codigo scnet.th | tee exportar.txt
+          mv modelos/scnet-5.5s.onnx $NOMBRE
+          sha256sum $NOMBRE | tee -a exportar.txt
+          stat -c '%s bytes' $NOMBRE | tee -a exportar.txt
+      - name: Subir a Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view $ETIQUETA >/dev/null 2>&1; then
+            gh release create $ETIQUETA --title "Modelo de separación 4 (SCNet, ligero)" --target "$GITHUB_SHA" --notes-file exportar.txt
+          fi
+          gh release edit $ETIQUETA --notes-file exportar.txt
+          gh release upload $ETIQUETA $NOMBRE --clobber
