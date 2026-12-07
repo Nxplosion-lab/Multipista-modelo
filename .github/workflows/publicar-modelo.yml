@@ -4,6 +4,7 @@ name: Publicar el modelo
 # y deja el modelo en su página de versión, que es de donde lo descarga la app.
 # modelo-1: htdemucs.onnx tal cual se exportó (0.2.0 y 0.2.1).
 # modelo-2: el mismo, ya optimizado por ONNX Runtime 1.32: arranca en ~1 s en vez de minutos en el móvil.
+# modelo-3: reexportado sin los 4.097 ScatterND de la iSTFT: separa ~2 veces más rápido y gasta menos memoria.
 on:
   push:
     paths: ['trozos/**', '.github/workflows/publicar-modelo.yml']
@@ -13,9 +14,9 @@ permissions:
   contents: write
 
 env:
-  ETIQUETA: modelo-2
-  NOMBRE: htdemucs-2.onnx
-  SHA: 37a4aeecb8eb4b8cf693c92c8f480cd861a826ae5e3e6a6c3ccb6c5d9577c15c
+  ETIQUETA: modelo-3
+  NOMBRE: htdemucs-3.onnx
+  SHA: 99299433588fcd7af49b684b8bdfe92fb099282f50d9ba0b406a16d766da8501
 
 jobs:
   publicar:
@@ -32,7 +33,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if ! gh release view $ETIQUETA >/dev/null 2>&1; then
-            gh release create $ETIQUETA --title "Modelo de separación 2 (optimizado)" --target "$GITHUB_SHA" \
-              --notes "Demucs htdemucs (Meta, licencia MIT) en ONNX, optimizado con ONNX Runtime 1.32 (nivel básico). Misma salida que modelo-1 (diferencia 2,5e-7). SHA-256: $SHA"
+            gh release create $ETIQUETA --title "Modelo de separación 3 (rápido)" --target "$GITHUB_SHA" \
+              --notes "Demucs htdemucs (Meta, licencia MIT) en ONNX, reexportado con iSTFT sin ScatterND y optimizado con ONNX Runtime 1.32. Diferencia con PyTorch 4,7e-5. SHA-256: $SHA"
           fi
           gh release upload $ETIQUETA $NOMBRE --clobber
