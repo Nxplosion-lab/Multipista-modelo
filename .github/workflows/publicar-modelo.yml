@@ -1,7 +1,9 @@
 name: Publicar el modelo
 
 # Junta los trozos (GitHub no deja ficheros de más de 100 MB en el repo), comprueba la huella
-# y deja htdemucs.onnx en la página de versión «modelo-1», que es de donde lo descarga la app.
+# y deja el modelo en su página de versión, que es de donde lo descarga la app.
+# modelo-1: htdemucs.onnx tal cual se exportó (0.2.0 y 0.2.1).
+# modelo-2: el mismo, ya optimizado por ONNX Runtime 1.32: arranca en ~1 s en vez de minutos en el móvil.
 on:
   push:
     paths: ['trozos/**', '.github/workflows/publicar-modelo.yml']
@@ -9,6 +11,11 @@ on:
 
 permissions:
   contents: write
+
+env:
+  ETIQUETA: modelo-2
+  NOMBRE: htdemucs-2.onnx
+  SHA: 37a4aeecb8eb4b8cf693c92c8f480cd861a826ae5e3e6a6c3ccb6c5d9577c15c
 
 jobs:
   publicar:
@@ -18,14 +25,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: Juntar y comprobar
         run: |
-          cat trozos/htdemucs.onnx.parte* > htdemucs.onnx
-          echo "8e5d8f8c949526582fe4365f28161c16f5aa71b7ba2108d7cba36dd3f9f11c4a  htdemucs.onnx" | sha256sum -c -
+          cat trozos/$NOMBRE.parte* > $NOMBRE
+          echo "$SHA  $NOMBRE" | sha256sum -c -
       - name: Subir a Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ! gh release view modelo-1 >/dev/null 2>&1; then
-            gh release create modelo-1 --title "Modelo de separación 1" --target "$GITHUB_SHA" \
-              --notes "Demucs htdemucs (Meta, licencia MIT) exportado a ONNX para Multipista. SHA-256: 8e5d8f8c949526582fe4365f28161c16f5aa71b7ba2108d7cba36dd3f9f11c4a"
+          if ! gh release view $ETIQUETA >/dev/null 2>&1; then
+            gh release create $ETIQUETA --title "Modelo de separación 2 (optimizado)" --target "$GITHUB_SHA" \
+              --notes "Demucs htdemucs (Meta, licencia MIT) en ONNX, optimizado con ONNX Runtime 1.32 (nivel básico). Misma salida que modelo-1 (diferencia 2,5e-7). SHA-256: $SHA"
           fi
-          gh release upload modelo-1 htdemucs.onnx --clobber
+          gh release upload $ETIQUETA $NOMBRE --clobber
