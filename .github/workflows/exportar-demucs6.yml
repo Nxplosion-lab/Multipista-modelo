@@ -1,0 +1,44 @@
+name: Exportar Demucs 6 pistas
+
+# modelo-5: Demucs de 6 pistas (htdemucs_6s, licencia MIT) en trozos de 3,9 s, el motor de NXtract desde la 0.4.0
+# (Juan, 08-12-2026: siempre 6 pistas: batería, bajo, otras, voz, guitarra y piano).
+# Los pesos de Meta se bajan aquí porque desde la sesión de trabajo no se puede.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  ETIQUETA: modelo-5
+  NOMBRE: htdemucs6-5.onnx
+
+jobs:
+  exportar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar
+        run: |
+          pip install --index-url https://download.pytorch.org/whl/cpu torch torchaudio
+          pip install demucs onnx onnxscript onnxruntime==1.32.0
+      - name: Exportar y comprobar
+        run: |
+          set -o pipefail
+          python tools/exportar_demucs6.py | tee exportar.txt
+          mv modelos/htdemucs6.onnx $NOMBRE
+          sha256sum $NOMBRE | tee -a exportar.txt
+          stat -c '%s bytes' $NOMBRE | tee -a exportar.txt
+      - name: Subir a Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view $ETIQUETA >/dev/null 2>&1; then
+            gh release create $ETIQUETA --title "Modelo de separación 5 (Demucs, 6 pistas)" --target "$GITHUB_SHA" --notes-file exportar.txt
+          fi
+          gh release edit $ETIQUETA --notes-file exportar.txt
+          gh release upload $ETIQUETA $NOMBRE --clobber
