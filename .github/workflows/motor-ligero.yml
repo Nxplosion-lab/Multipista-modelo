@@ -1,0 +1,56 @@
+name: Motor ligero (modelo-6)
+
+# modelo-6: el motor de modelo-5 (Demucs de 6 pistas) con los pesos en 16 bits: 57 MB en vez de 113 MB,
+# mismo sonido y misma velocidad (Juan, 09-12-2026: «Dale» a hacerlo más ligero y rápido).
+# Se lanza al subir la rama porque workflow_dispatch solo sirve desde la rama por defecto.
+on:
+  push:
+    paths: ['tools/pesos_fp16.py', 'tools/comparar_modelos.py', '.github/workflows/motor-ligero.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  ORIGEN: modelo-5
+  ORIGEN_NOMBRE: htdemucs6-5.onnx
+  ORIGEN_SHA: fea719a07fcd6b8955169309fee705d3b90657753a27c291434ed1cf055bdbbe
+  ETIQUETA: modelo-6
+  NOMBRE: htdemucs6-6.onnx
+  # Huella del fichero hecho en la sesión de trabajo con estas mismas versiones: si no coincide, no se publica
+  SHA: 0e82b520e55621d4af3cf1b68dd50c4012aa9e9de384014f6923d7fa28361e6b
+
+jobs:
+  aligerar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Instalar
+        run: pip install onnx==1.23.2 protobuf==7.36.2 numpy==2.5.5 onnxruntime==1.32.0
+      - name: Bajar modelo-5 y comprobarlo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download $ORIGEN -p $ORIGEN_NOMBRE
+          echo "$ORIGEN_SHA  $ORIGEN_NOMBRE" | sha256sum -c
+      - name: Aligerar y comprobar que suena igual
+        run: |
+          set -o pipefail
+          python tools/pesos_fp16.py $ORIGEN_NOMBRE $NOMBRE | tee notas.txt
+          python tools/comparar_modelos.py $ORIGEN_NOMBRE $NOMBRE 45 | tee -a notas.txt
+          sha256sum $NOMBRE | tee -a notas.txt
+          stat -c '%s bytes' $NOMBRE | tee -a notas.txt
+          echo "$SHA  $NOMBRE" | sha256sum -c
+      - name: Subir a Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view $ETIQUETA >/dev/null 2>&1; then
+            gh release create $ETIQUETA --title "Modelo de separación 6 (Demucs 6 pistas, ligero)" --target "$GITHUB_SHA" --notes-file notas.txt
+          fi
+          gh release edit $ETIQUETA --notes-file notas.txt
+          gh release upload $ETIQUETA $NOMBRE --clobber
