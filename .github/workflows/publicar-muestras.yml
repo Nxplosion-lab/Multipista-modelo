@@ -1,0 +1,31 @@
+name: Publicar canciones de muestra
+
+# Diez canciones con licencia CC BY ya separadas en 6 pistas (NXtract las baja solas la primera vez).
+# Cada zip es la carpeta tal cual la guarda la app: meta.json + una .m4a por pista. Créditos en muestras/CREDITOS.md.
+on:
+  push:
+    paths: ['muestras/**', '.github/workflows/publicar-muestras.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  ETIQUETA: muestras-1
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Comprobar huellas
+        run: cd muestras && sha256sum -c SHA256SUMS
+      - name: Subir a Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view $ETIQUETA >/dev/null 2>&1; then
+            gh release create $ETIQUETA --title "Canciones de muestra 1" --target "$GITHUB_SHA" --notes-file muestras/CREDITOS.md
+          fi
+          gh release upload $ETIQUETA muestras/*.zip muestras/CREDITOS.md --clobber
